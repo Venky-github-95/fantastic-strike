@@ -3,16 +3,66 @@ package com.fantasticstrike.model
 enum class Screen {
     SAFETY_GATE,
     MAIN_MENU,
-    MARKER_STUDIO,
+    LOADOUT,
     JOIN_ROOM,
     LOBBY,
-    CAMERA_GAME,
+    MARKER_STUDIO,
+    SETTINGS,
+    CAMERA_AR_SOLO,
+    CAMERA_AR_MULTI,
     RESULTS
 }
 
+enum class TrackingMode(val label: String, val shortLabel: String) {
+    DIRECT_PERSON("DIRECT PERSON LOCK (NO QR)", "NO-QR"),
+    QR_MARKER("SIGNED QR MARKERS (TEAM STRICT)", "QR-ID")
+}
+
+enum class WeaponId(
+    val displayName: String,
+    val roleLabel: String,
+    val maxAmmo: Int,
+    val fireRateMs: Long,
+    val damage: Int,
+    val reloadMs: Long,
+    val heatPerShot: Float,
+    val boltColorHex: Long
+) {
+    PULSE_9(
+        displayName = "PULSE-9",
+        roleLabel = "SIDEARM • BALANCED",
+        maxAmmo = 12,
+        fireRateMs = 260L,
+        damage = 25,
+        reloadMs = 1300L,
+        heatPerShot = 0.11f,
+        boltColorHex = 0xFF00F5FF
+    ),
+    VOLT_X(
+        displayName = "VOLT-X",
+        roleLabel = "REPEATER • RAPID",
+        maxAmmo = 24,
+        fireRateMs = 125L,
+        damage = 16,
+        reloadMs = 1750L,
+        heatPerShot = 0.085f,
+        boltColorHex = 0xFFB8FF00
+    ),
+    RAIL_7(
+        displayName = "RAIL-7",
+        roleLabel = "PRECISION • HEAVY",
+        maxAmmo = 6,
+        fireRateMs = 680L,
+        damage = 55,
+        reloadMs = 1950L,
+        heatPerShot = 0.28f,
+        boltColorHex = 0xFFFF4D2D
+    )
+}
+
 enum class GameMode(val wireValue: String, val label: String) {
-    FFA("ffa", "FREE FOR ALL (2-4)"),
-    TEAMS("teams", "TEAM MODE (3v3)");
+    FFA("ffa", "FREE FOR ALL"),
+    TEAMS("teams", "TEAM BATTLE");
 
     companion object {
         fun fromWire(value: String?): GameMode =
@@ -21,9 +71,9 @@ enum class GameMode(val wireValue: String, val label: String) {
 }
 
 enum class TeamId(val wireValue: String, val code: String, val label: String) {
-    FFA("ffa", "F", "FREE FOR ALL"),
-    TEAM_A("team_a", "A", "TEAM CYAN"),
-    TEAM_B("team_b", "B", "TEAM MAGENTA");
+    FFA("ffa", "F", "FFA"),
+    TEAM_A("team_a", "A", "CYAN SQUAD"),
+    TEAM_B("team_b", "B", "FLARE SQUAD");
 
     companion object {
         fun fromWire(value: String?): TeamId = when (value) {
@@ -63,12 +113,25 @@ data class ParsedMarker(
 
 data class DetectedMarker(
     val rawText: String,
-    val centerXNorm: Float,     // 0f..1f in portrait screen space
-    val centerYNorm: Float,     // 0f..1f in portrait screen space
+    val centerXNorm: Float,
+    val centerYNorm: Float,
     val widthNorm: Float,
     val heightNorm: Float,
     val tiltDegrees: Float,
     val isSuspiciousReflection: Boolean,
+    val timestampMs: Long
+)
+
+data class DetectedPerson(
+    val centerXNorm: Float,
+    val centerYNorm: Float,
+    val widthNorm: Float,
+    val heightNorm: Float,
+    val headXNorm: Float,
+    val headYNorm: Float,
+    val headRadiusNorm: Float,
+    val estDistanceMeters: Float,
+    val confidence: Float,
     val timestampMs: Long
 )
 
@@ -100,7 +163,7 @@ data class PlayerInfo(
 data class RoomState(
     val code: String,
     val mode: GameMode,
-    val state: String, // lobby, countdown, playing, ended
+    val state: String,
     val hostId: String,
     val minPlayers: Int,
     val maxPlayers: Int,
@@ -117,7 +180,10 @@ data class TargetLockState(
     val matchedPlayer: PlayerInfo? = null,
     val marker: DetectedMarker? = null,
     val parsedMarker: ParsedMarker? = null,
-    val statusText: String = "NO TARGET",
+    val person: DetectedPerson? = null,
+    val hitZone: String = "body", // "head" or "body"
+    val estDistanceMeters: Float? = null,
+    val statusText: String = "SCANNING",
     val canFire: Boolean = false
 )
 
@@ -125,9 +191,9 @@ data class DeviceCapabilities(
     val hasCamera: Boolean = true,
     val hasGyroscope: Boolean = false,
     val hasRotationVector: Boolean = false,
-    val arCoreStatus: String = "CHECKING...",
+    val arCoreStatus: String = "CHECKING",
     val depthSupported: Boolean = false,
-    val occlusionLabel: String = "OCCLUSION CHECK UNAVAILABLE"
+    val occlusionLabel: String = "OPTICAL MODE"
 )
 
 data class RankingRow(
@@ -153,4 +219,27 @@ data class MatchResults(
     val durationSeconds: Int,
     val reason: String,
     val rankings: List<RankingRow>
+)
+
+data class SoloDrone(
+    val id: Int,
+    val yawDeg: Float,       // World angle relative to room starting heading (-180..180)
+    val pitchDeg: Float,     // Vertical angle (-30..35)
+    val distanceMeters: Float,
+    val maxHp: Int,
+    val hp: Int,
+    val isBoss: Boolean,
+    val speedYaw: Float,
+    val attackCharge: Float, // 0..1 -> fires at player when reaches 1
+    val stunRemaining: Float,
+    val bobPhase: Float
+)
+
+data class SoloResults(
+    val score: Int,
+    val waveReached: Int,
+    val dronesDestroyed: Int,
+    val shotsFired: Int,
+    val hits: Int,
+    val bestCombo: Int
 )

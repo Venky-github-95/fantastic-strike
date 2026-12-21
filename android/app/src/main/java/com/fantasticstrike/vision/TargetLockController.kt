@@ -1,24 +1,66 @@
 package com.fantasticstrike.vision
 
 import com.fantasticstrike.model.DetectedMarker
+import com.fantasticstrike.model.DetectedPerson
 import com.fantasticstrike.model.GameMode
 import com.fantasticstrike.model.MarkerClassification
 import com.fantasticstrike.model.PlayerInfo
 import com.fantasticstrike.model.TargetLockState
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
- * Computes strict target lock state.
- * Rules:
- * - FIRE is ONLY enabled when a registered ENEMY is actively tracked inside the aim zone.
- * - Teammates, self, unknown markers, wrong-room markers, suspicious reflections,
- *   and lost tracks immediately disable FIRE.
+ * Dual-mode target lock controller:
+ * 1) DIRECT_PERSON (No-QR): locks real-world human body/head directly from ML Kit Pose!
+ * 2) QR_MARKER: strict signed FS1 marker verification for Team Mode accuracy.
  */
 class TargetLockController(
     private val identityMapper: PlayerIdentityMapper = PlayerIdentityMapper(),
     private val teamMapper: TeamIdentityMapper = TeamIdentityMapper(),
     private val lostTrackTimeoutMs: Long = 520L
 ) {
+
+    fun evaluateDirectPerson(
+        person: DetectedPerson?,
+        nowMs: Long,
+        aimingMode: Boolean
+    ): TargetLockState {
+        if (person == null || nowMs - person.timestampMs > lostTrackTimeoutMs) {
+            return TargetLockState(
+                classification = MarkerClassification.NONE,
+                statusText = "SCANNING",
+                canFire = false
+            )
+        }
+
+        // Check head critical hit zone first
+        val headDist = hypot(0.5f - person.headXNorm, 0.5f - person.headYNorm)
+        val headTol = person.headRadiusNorm * (if (aimingMode) 1.35f else 1.55f)
+        val inHead = headDist <= headTol
+
+        // Body torso lock box check
+        val halfW = person.widthNorm * (if (aimingMode) 0.55f else 0.68f)
+        val halfH = person.heightNorm * (if (aimingMode) 0.52f else 0.62f)
+        val inBody = abs(0.5f - person.centerXNorm) <= halfW && abs(0.5f - person.centerYNorm) <= halfH
+
+        val hitZone = if (inHead) "head" else "body"
+        val locked = inHead || inBody
+        val distLabel = "%.1fm".format(person.estDistanceMeters)
+        val status = when {
+            inHead -> "CRIT LOCK • $distLabel"
+            inBody -> "TARGET LOCK • $distLabel"
+            else -> "TRACKING • $distLabel"
+        }
+
+        return TargetLockState(
+            classification = MarkerClassification.ENEMY,
+            person = person,
+            hitZone = hitZone,
+            estDistanceMeters = person.estDistanceMeters,
+            statusText = status,
+            canFire = locked
+        )
+    }
 
     fun evaluate(
         detected: DetectedMarker?,
@@ -30,16 +72,14 @@ class TargetLockController(
         aimingMode: Boolean,
         occlusionBlocked: Boolean
     ): TargetLockState {
-        // Lost track timeout drops lock immediately
         if (detected == null || nowMs - detected.timestampMs > lostTrackTimeoutMs) {
             return TargetLockState(
                 classification = MarkerClassification.NONE,
-                statusText = "NO TARGET",
+                statusText = "SCANNING",
                 canFire = false
             )
         }
 
-        // Reflection / inverted orientation safeguard
         if (detected.isSuspiciousReflection) {
             return TargetLockState(
                 classification = MarkerClassification.SUSPICIOUS_ORIENTATION,
@@ -49,7 +89,6 @@ class TargetLockController(
             )
         }
 
-        // Aim box tolerance (tighter when AIM mode is held)
         val aimToleranceX = if (aimingMode) 0.24f else 0.34f
         val aimToleranceY = if (aimingMode) 0.26f else 0.36f
         val dx = abs(detected.centerXNorm - 0.5f)
@@ -71,21 +110,19 @@ class TargetLockController(
                 classification = MarkerClassification.WRONG_ROOM,
                 marker = detected,
                 parsedMarker = parsed,
-                statusText = "WRONG ROOM MARKER",
+                statusText = "WRONG ROOM",
                 canFire = false
             )
         }
 
         val matched = identityMapper.resolvePlayer(parsed, roomCode, registeredPlayers)
-        if (matched == null) {
-            return TargetLockState(
+            ?: return TargetLockState(
                 classification = MarkerClassification.UNKNOWN_MARKER,
                 marker = detected,
                 parsedMarker = parsed,
-                statusText = "UNREGISTERED MARKER",
+                statusText = "UNREGISTERED",
                 canFire = false
             )
-        }
 
         val classification = teamMapper.classify(mode, localPlayer, matched)
         if (classification == MarkerClassification.TEAMMATE) {
@@ -94,7 +131,7 @@ class TargetLockController(
                 matchedPlayer = matched,
                 marker = detected,
                 parsedMarker = parsed,
-                statusText = "TEAMMATE: ${matched.name.uppercase()}",
+                statusText = "ALLY • ${matched.name.uppercase()}",
                 canFire = false
             )
         }
@@ -116,7 +153,7 @@ class TargetLockController(
                 matchedPlayer = matched,
                 marker = detected,
                 parsedMarker = parsed,
-                statusText = "OBSTACLE BLOCKING",
+                statusText = "BLOCKED",
                 canFire = false
             )
         }
@@ -124,10 +161,10 @@ class TargetLockController(
         val inCrosshair = dx <= aimToleranceX && dy <= aimToleranceY
         val targetReady = matched.alive && !matched.shielded && matched.connected
         val label = when {
-            !matched.alive -> "ENEMY DOWN: ${matched.name.uppercase()}"
-            matched.shielded -> "SHIELDED: ${matched.name.uppercase()}"
-            !inCrosshair -> "ALIGN CROSSHAIR: ${matched.name.uppercase()}"
-            else -> "LOCKED: ${matched.name.uppercase()}"
+            !matched.alive -> "DOWN • ${matched.name.uppercase()}"
+            matched.shielded -> "SHIELD • ${matched.name.uppercase()}"
+            !inCrosshair -> "ALIGN • ${matched.name.uppercase()}"
+            else -> "LOCKED • ${matched.name.uppercase()}"
         }
 
         return TargetLockState(

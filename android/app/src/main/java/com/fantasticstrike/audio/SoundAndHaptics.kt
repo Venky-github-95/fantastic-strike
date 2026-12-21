@@ -8,12 +8,15 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.fantasticstrike.model.WeaponId
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
- * Lightweight zero-asset procedural sound synthesizer + haptic feedback.
+ * Distinct procedural laser-tag sound effects per weapon + power-ups + explosions + haptics.
+ * Zero external audio assets required.
  */
 class SoundAndHaptics(context: Context) {
     private val sampleRate = 22050
@@ -28,38 +31,71 @@ class SoundAndHaptics(context: Context) {
     }
 
     var soundEnabled: Boolean = true
+    var hapticsEnabled: Boolean = true
 
-    fun playLaser() {
-        vibrate(25L, 180)
-        playSweep(startHz = 1150.0, endHz = 180.0, durationMs = 120, volume = 0.28)
+    fun playWeaponFire(weapon: WeaponId) {
+        when (weapon) {
+            WeaponId.PULSE_9 -> {
+                vibrate(24L, 175)
+                playSweep(1180.0, 190.0, 110, 0.28)
+            }
+            WeaponId.VOLT_X -> {
+                vibrate(14L, 140)
+                playSweep(1480.0, 420.0, 70, 0.24)
+            }
+            WeaponId.RAIL_7 -> {
+                vibrate(65L, 255)
+                playSweep(920.0, 80.0, 220, 0.36, addNoise = true)
+            }
+        }
     }
 
-    fun playHit() {
-        vibrate(45L, 220)
-        playSweep(startHz = 880.0, endHz = 1480.0, durationMs = 95, volume = 0.32)
+    fun playHit(crit: Boolean = false) {
+        vibrate(if (crit) 55L else 34L, if (crit) 245 else 195)
+        if (crit) {
+            playSweep(1320.0, 2150.0, 110, 0.34)
+        } else {
+            playSweep(900.0, 1480.0, 85, 0.28)
+        }
+    }
+
+    fun playExplosion() {
+        vibrate(95L, 255)
+        playSweep(280.0, 48.0, 260, 0.38, addNoise = true)
     }
 
     fun playDamaged() {
-        vibrate(140L, 255)
-        playSweep(startHz = 210.0, endHz = 75.0, durationMs = 190, volume = 0.35)
+        vibrate(135L, 255)
+        playSweep(210.0, 68.0, 180, 0.34)
     }
 
     fun playReload() {
         vibrate(20L, 120)
-        playSweep(startHz = 420.0, endHz = 880.0, durationMs = 130, volume = 0.22)
+        playSweep(420.0, 920.0, 130, 0.22)
+    }
+
+    fun playCoolant() {
+        vibrate(35L, 160)
+        playSweep(600.0, 1650.0, 180, 0.26)
+    }
+
+    fun playFlash() {
+        vibrate(80L, 240)
+        playSweep(1800.0, 320.0, 240, 0.30, addNoise = true)
     }
 
     fun playEmptyClick() {
         vibrate(18L, 100)
-        playSweep(startHz = 300.0, endHz = 190.0, durationMs = 45, volume = 0.2)
+        playSweep(290.0, 175.0, 45, 0.2)
     }
 
     fun playBlocked() {
-        vibrate(30L, 90)
-        playSweep(startHz = 240.0, endHz = 220.0, durationMs = 70, volume = 0.2)
+        vibrate(28L, 90)
+        playSweep(240.0, 220.0, 70, 0.18)
     }
 
     private fun vibrate(durationMs: Long, amplitude: Int) {
+        if (!hapticsEnabled) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator?.vibrate(
@@ -73,7 +109,13 @@ class SoundAndHaptics(context: Context) {
         }
     }
 
-    private fun playSweep(startHz: Double, endHz: Double, durationMs: Int, volume: Double) {
+    private fun playSweep(
+        startHz: Double,
+        endHz: Double,
+        durationMs: Int,
+        volume: Double,
+        addNoise: Boolean = false
+    ) {
         if (!soundEnabled) return
         executor.execute {
             try {
@@ -83,9 +125,13 @@ class SoundAndHaptics(context: Context) {
                 for (i in 0 until count) {
                     val t = i.toDouble() / count
                     val freq = startHz + (endHz - startHz) * t
-                    val env = 1.0 - t
+                    val env = (1.0 - t) * (1.0 - t * 0.25)
                     phase += 2.0 * PI * freq / sampleRate
-                    buffer[i] = (sin(phase) * env * volume * Short.MAX_VALUE).toInt().toShort()
+                    var sample = sin(phase)
+                    if (addNoise) {
+                        sample = sample * 0.65 + (Random.nextDouble() * 2.0 - 1.0) * 0.35
+                    }
+                    buffer[i] = (sample * env * volume * Short.MAX_VALUE).toInt().toShort()
                 }
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
@@ -107,7 +153,7 @@ class SoundAndHaptics(context: Context) {
 
                 track.write(buffer, 0, buffer.size)
                 track.play()
-                Thread.sleep(durationMs.toLong() + 40L)
+                Thread.sleep(durationMs.toLong() + 45L)
                 track.release()
             } catch (_: Exception) {
             }

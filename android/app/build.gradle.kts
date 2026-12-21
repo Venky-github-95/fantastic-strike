@@ -74,7 +74,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
 
-    // Bundled offline ML Kit QR detector (instant on LCD screens & longer range; zero video upload)
+    // Bundled offline ML Kit Pose Detection (direct no-QR real-person torso & head tracking!)
+    implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
+
+    // Bundled offline ML Kit QR detector (optional strict Team Marker mode; zero video upload)
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     // Lightweight offline ZXing (QR card generation + backup codec)

@@ -14,6 +14,9 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.fantasticstrike.model.DetectedMarker
+import com.fantasticstrike.model.DetectedPerson
+import com.fantasticstrike.model.TrackingMode
+import com.fantasticstrike.vision.MlKitPosePersonDetector
 import com.fantasticstrike.vision.MlKitQrMarkerDetector
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -21,17 +24,20 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * CameraX rear-camera Preview + throttled offline ML Kit QR marker analyzer.
+ * Unified CameraX rear-camera manager supporting:
+ * - Mode 1: Direct No-QR Person Lock (offline ML Kit Pose Detection)
+ * - Mode 2: Strict QR Marker Mode (offline ML Kit Barhopper)
+ * - Mode 3: Solo Drone Camera View (preview only — zero CV CPU overhead!)
  *
- * Privacy guarantee:
- * - Frames are processed strictly in local memory.
- * - ZERO frames, images, or videos are saved to disk or uploaded to any server.
+ * ZERO camera frames, images, or video are ever uploaded or stored.
  */
 class CameraManager(
     private val context: Context,
-    private val mlKitDetector: MlKitQrMarkerDetector = MlKitQrMarkerDetector(),
-    private val minAnalysisIntervalMs: Long = 55L, // ~15-18 Hz smooth real-time tracking
+    private val qrDetector: MlKitQrMarkerDetector = MlKitQrMarkerDetector(),
+    private val poseDetector: MlKitPosePersonDetector = MlKitPosePersonDetector(),
+    private val minAnalysisIntervalMs: Long = 60L,
     private val onMarkerUpdate: (DetectedMarker?) -> Unit,
+    private val onPersonUpdate: (DetectedPerson?) -> Unit,
     private val onAnalysisFps: (Int) -> Unit,
     private val onError: (String) -> Unit
 ) {
@@ -40,6 +46,11 @@ class CameraManager(
     private val running = AtomicBoolean(false)
     private val analyzing = AtomicBoolean(false)
     private var previewRef: PreviewView? = null
+
+    @Volatile
+    var cvEnabled: Boolean = true
+    @Volatile
+    var trackingMode: TrackingMode = TrackingMode.DIRECT_PERSON
 
     private var lastAnalysisMs = 0L
     private var fpsCount = 0
@@ -85,7 +96,7 @@ class CameraManager(
                     analysis
                 )
 
-                // Continuous center auto-focus for crisp marker reads
+                // Continuous center auto-focus
                 try {
                     val centerPoint = previewView.meteringPointFactory.createPoint(0.5f, 0.5f)
                     val action = FocusMeteringAction.Builder(centerPoint)
@@ -102,6 +113,10 @@ class CameraManager(
     }
 
     private fun analyzeFrame(imageProxy: ImageProxy) {
+        if (!cvEnabled) {
+            imageProxy.close()
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastAnalysisMs < minAnalysisIntervalMs || analyzing.getAndSet(true)) {
             imageProxy.close()
@@ -118,17 +133,34 @@ class CameraManager(
         }
 
         val pv = previewRef
-        mlKitDetector.detectAsync(
-            imageProxy = imageProxy,
-            viewWidth = pv?.width ?: 0,
-            viewHeight = pv?.height ?: 0,
-            timestampMs = now,
-            onResult = { detected -> onMarkerUpdate(detected) },
-            onComplete = {
-                analyzing.set(false)
-                imageProxy.close()
-            }
-        )
+        val vW = pv?.width ?: 0
+        val vH = pv?.height ?: 0
+
+        if (trackingMode == TrackingMode.DIRECT_PERSON) {
+            poseDetector.detectAsync(
+                imageProxy = imageProxy,
+                viewWidth = vW,
+                viewHeight = vH,
+                timestampMs = now,
+                onResult = { person -> onPersonUpdate(person) },
+                onComplete = {
+                    analyzing.set(false)
+                    imageProxy.close()
+                }
+            )
+        } else {
+            qrDetector.detectAsync(
+                imageProxy = imageProxy,
+                viewWidth = vW,
+                viewHeight = vH,
+                timestampMs = now,
+                onResult = { marker -> onMarkerUpdate(marker) },
+                onComplete = {
+                    analyzing.set(false)
+                    imageProxy.close()
+                }
+            )
+        }
     }
 
     fun stop() {
@@ -142,7 +174,8 @@ class CameraManager(
 
     fun release() {
         stop()
-        mlKitDetector.close()
+        qrDetector.close()
+        poseDetector.close()
         analysisExecutor.shutdownNow()
     }
 }

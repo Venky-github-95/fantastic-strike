@@ -16,15 +16,17 @@ import java.util.UUID
 
 /**
  * Native Android Socket.IO Client for FANTASTIC STRIKE.
- * Sends ONLY lightweight JSON match events — NEVER camera frames, images, or video.
+ * Supports BOTH No-QR direct person hits AND strict signed QR markers + tactical power-ups.
+ * ZERO camera frames, images, or video are ever transmitted.
  */
 class MultiplayerClient(
     private val onConnectionStatus: (connected: Boolean, label: String) -> Unit,
     private val onRoomState: (RoomState) -> Unit,
     private val onCountdown: (Int) -> Unit,
     private val onMatchStarted: () -> Unit,
-    private val onPlayerHit: (shooterName: String, targetId: String, targetName: String, damage: Int) -> Unit,
+    private val onPlayerHit: (shooterName: String, targetId: String, targetName: String, damage: Int, crit: Boolean) -> Unit,
     private val onPlayerEliminated: (shooterName: String, targetName: String) -> Unit,
+    private val onPowerupEffect: (type: String, sourceId: String, sourceName: String) -> Unit,
     private val onReloadComplete: (ammo: Int) -> Unit,
     private val onMatchEnded: (MatchResults) -> Unit,
     private val onToast: (String) -> Unit
@@ -40,7 +42,7 @@ class MultiplayerClient(
     fun connect(serverUrl: String) {
         val clean = serverUrl.trim().trimEnd('/')
         if (clean.isEmpty()) {
-            onConnectionStatus(false, "ENTER SERVER URL")
+            onConnectionStatus(false, "NO SERVER")
             return
         }
         if (socket != null && currentUrl == clean && socket?.connected() == true) {
@@ -48,21 +50,20 @@ class MultiplayerClient(
         }
         disconnect()
         currentUrl = clean
-        onConnectionStatus(false, "CONNECTING...")
+        onConnectionStatus(false, "LINKING...")
 
         try {
             val opts = IO.Options().apply {
                 transports = arrayOf("websocket", "polling")
                 reconnection = true
                 reconnectionDelay = 1000
-                timeout = 12000
+                timeout = 15000
             }
             val s = IO.socket(URI.create(clean), opts)
             socket = s
 
             s.on(Socket.EVENT_CONNECT) {
                 onConnectionStatus(true, "ONLINE")
-                // Auto-reconnect into active room if dropped
                 if (roomCode != null && reconnectToken != null) {
                     val payload = JSONObject()
                         .put("roomCode", roomCode)
@@ -71,18 +72,18 @@ class MultiplayerClient(
                         val res = args.firstOrNull() as? JSONObject
                         if (res?.optBoolean("ok") == true) {
                             res.optJSONObject("room")?.let { onRoomState(parseRoom(it)) }
-                            onToast("Reconnected to room $roomCode")
+                            onToast("Reconnected")
                         }
                     })
                 }
             }
 
             s.on(Socket.EVENT_DISCONNECT) {
-                onConnectionStatus(false, "RECONNECTING...")
+                onConnectionStatus(false, "RECONNECTING")
             }
 
             s.on(Socket.EVENT_CONNECT_ERROR) {
-                onConnectionStatus(false, "OFFLINE / UNREACHABLE")
+                onConnectionStatus(false, "OFFLINE")
             }
 
             s.on("room:state") { args ->
@@ -108,7 +109,8 @@ class MultiplayerClient(
                     obj.optString("shooterName", "Enemy"),
                     obj.optString("targetId", ""),
                     obj.optString("targetName", "Player"),
-                    obj.optInt("damage", 25)
+                    obj.optInt("damage", 25),
+                    obj.optBoolean("crit", false)
                 )
             }
 
@@ -117,6 +119,15 @@ class MultiplayerClient(
                 onPlayerEliminated(
                     obj.optString("shooterName", "Enemy"),
                     obj.optString("targetName", "Player")
+                )
+            }
+
+            s.on("game:powerupEffect") { args ->
+                val obj = args.firstOrNull() as? JSONObject ?: return@on
+                onPowerupEffect(
+                    obj.optString("type", ""),
+                    obj.optString("sourceId", ""),
+                    obj.optString("sourceName", "Player")
                 )
             }
 
@@ -136,7 +147,7 @@ class MultiplayerClient(
 
             s.connect()
         } catch (e: Exception) {
-            onConnectionStatus(false, "INVALID URL")
+            onConnectionStatus(false, "BAD URL")
             onToast("Connection error: ${e.message}")
         }
     }
@@ -145,7 +156,7 @@ class MultiplayerClient(
 
     fun createRoom(playerName: String, mode: GameMode, onResult: (ok: Boolean, error: String?) -> Unit) {
         val s = socket ?: return onResult(false, "Not connected")
-        if (!s.connected()) return onResult(false, "Connect to server first")
+        if (!s.connected()) return onResult(false, "Server waking up — tap again in a few seconds")
 
         val payload = JSONObject()
             .put("playerName", playerName)
@@ -167,7 +178,7 @@ class MultiplayerClient(
 
     fun joinRoom(code: String, playerName: String, onResult: (ok: Boolean, error: String?) -> Unit) {
         val s = socket ?: return onResult(false, "Not connected")
-        if (!s.connected()) return onResult(false, "Connect to server first")
+        if (!s.connected()) return onResult(false, "Server waking up — tap again in a few seconds")
 
         val payload = JSONObject()
             .put("roomCode", code.uppercase())
@@ -205,30 +216,38 @@ class MultiplayerClient(
     }
 
     fun sendShoot(
+        targetMode: String,
         markerPayload: String,
-        occlusionBlocked: Boolean,
-        onResult: (ok: Boolean, hit: Boolean, eliminated: Boolean, reason: String, ammo: Int?) -> Unit
+        hitZone: String = "body",
+        occlusionBlocked: Boolean = false,
+        onResult: (ok: Boolean, hit: Boolean, crit: Boolean, eliminated: Boolean, reason: String) -> Unit
     ) {
-        val s = socket ?: return onResult(false, false, false, "offline", null)
+        val s = socket ?: return onResult(false, false, false, false, "offline")
         val shotId = "s_${UUID.randomUUID().toString().take(12)}"
         val payload = JSONObject()
             .put("shotId", shotId)
             .put("clientTimestamp", System.currentTimeMillis())
-            .put("markerPayload", markerPayload)
+            .put("targetMode", targetMode)
+            .put("hitZone", hitZone)
             .put("occlusionBlocked", occlusionBlocked)
+
+        if (targetMode == "direct") {
+            payload.put("targetPlayerId", "auto_opponent")
+        } else {
+            payload.put("markerPayload", markerPayload)
+        }
 
         s.emit("game:shoot", payload, Ack { args ->
             val res = args.firstOrNull() as? JSONObject
             if (res == null) {
-                onResult(false, false, false, "timeout", null)
+                onResult(false, false, false, false, "timeout")
             } else {
-                val ammoVal = if (res.has("ammo")) res.optInt("ammo") else null
                 onResult(
                     res.optBoolean("ok", false),
                     res.optBoolean("hit", false),
+                    res.optBoolean("crit", false),
                     res.optBoolean("eliminated", false),
-                    res.optString("reason", res.optString("error", "")),
-                    ammoVal
+                    res.optString("reason", res.optString("error", ""))
                 )
             }
         })
@@ -236,6 +255,10 @@ class MultiplayerClient(
 
     fun sendReload() {
         socket?.emit("game:reload", JSONObject())
+    }
+
+    fun sendPowerup(type: String) {
+        socket?.emit("game:powerup", JSONObject().put("type", type))
     }
 
     fun leaveRoom() {
@@ -261,7 +284,7 @@ class MultiplayerClient(
                     id = p.optString("id"),
                     name = p.optString("name", "Striker"),
                     teamId = TeamId.fromWire(p.optString("teamId")),
-                    colorHex = p.optString("colorHex", "#00E5FF"),
+                    colorHex = p.optString("colorHex", "#00F5FF"),
                     markerId = p.optString("markerId"),
                     markerPayload = p.optString("markerPayload"),
                     isHost = p.optBoolean("isHost"),
@@ -311,7 +334,7 @@ class MultiplayerClient(
                     id = r.optString("id"),
                     name = r.optString("name", "Striker"),
                     teamId = TeamId.fromWire(r.optString("teamId")),
-                    colorHex = r.optString("colorHex", "#00E5FF"),
+                    colorHex = r.optString("colorHex", "#00F5FF"),
                     score = r.optInt("score", 0),
                     eliminations = r.optInt("eliminations", 0),
                     deaths = r.optInt("deaths", 0),

@@ -1,35 +1,43 @@
 package com.fantasticstrike.ui
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 object FsColors {
-    val BgDeep = Color(0xFF040714)
-    val Panel = Color(0xCC0A1228)
-    val PanelSolid = Color(0xFF0D1733)
-    val Cyan = Color(0xFF00E5FF)
-    val Magenta = Color(0xFFFF3B9A)
-    val Purple = Color(0xFFB84DFF)
-    val Mint = Color(0xFF28FFA8)
-    val Amber = Color(0xFFFFC845)
-    val Danger = Color(0xFFFF3B6B)
-    val TextMain = Color(0xFFF4F8FF)
-    val TextMuted = Color(0xFF8EA6CC)
+    val Void = Color(0xFF06090F)
+    val Carbon = Color(0xFF0E141E)
+    val CarbonGlass = Color(0xB80A101A)
+    val CarbonHeavy = Color(0xE00A101A)
+    val Cyan = Color(0xFF00F5FF)
+    val Flare = Color(0xFFFF4D2D)
+    val Lime = Color(0xFFB8FF00)
+    val Amber = Color(0xFFFFB800)
+    val Steel = Color(0xFF283448)
+    val TextMain = Color(0xFFF3F7FC)
+    val TextMuted = Color(0xFF8394AB)
+}
+
+object FsShapes {
+    val Plate = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp)
+    val PlateSmall = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+    val PlateLarge = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp)
 }
 
 private val FsColorScheme = darkColorScheme(
     primary = FsColors.Cyan,
-    secondary = FsColors.Magenta,
-    tertiary = FsColors.Mint,
-    background = FsColors.BgDeep,
-    surface = FsColors.PanelSolid,
-    onPrimary = Color(0xFF040714),
+    secondary = FsColors.Flare,
+    tertiary = FsColors.Lime,
+    background = FsColors.Void,
+    surface = FsColors.Carbon,
+    onPrimary = Color(0xFF06090F),
     onSecondary = Color.White,
     onBackground = FsColors.TextMain,
     onSurface = FsColors.TextMain,
-    error = FsColors.Danger
+    error = FsColors.Flare
 )
 
 @Composable
