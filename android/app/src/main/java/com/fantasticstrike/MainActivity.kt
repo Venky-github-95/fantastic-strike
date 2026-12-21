@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
     private val currentScreen = mutableStateOf(Screen.SAFETY_GATE)
 
     private val playerName = mutableStateOf("Striker")
-    private val serverUrl = mutableStateOf("http://192.168.137.1:3001")
+    private val serverUrl = mutableStateOf("https://fantastic-strike-server.onrender.com")
     private val isConnected = mutableStateOf(false)
     private val connectionLabel = mutableStateOf("OFFLINE")
 

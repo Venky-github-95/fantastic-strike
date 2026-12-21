@@ -8,6 +8,11 @@
 
 ---
 
+- **Live Production Backend (Render.com Free, Singapore):** `https://fantastic-strike-server.onrender.com` (`/health` verified)
+- **GitHub Repository:** `https://github.com/Venky-github-95/fantastic-strike`
+
+---
+
 ## Documentation Index
 
 - [docs/REFERENCE-GAME-ANALYSIS.md](docs/REFERENCE-GAME-ANALYSIS.md) — Phase 0 public reference analysis & architecture

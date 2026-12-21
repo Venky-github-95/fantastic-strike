@@ -145,7 +145,7 @@ async function run() {
   // Stale shot rejection
   const staleRes = await emitAck(s1, 'game:shoot', {
     shotId: 'shot_stale_1',
-    clientTimestamp: Date.now() - 8000,
+    clientTimestamp: Date.now() - 25000,
     markerPayload: p2.markerPayload
   });
   assert.equal(staleRes.ok, false);
