@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.FantasticStrike" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#040714</item>
+        <item name="android:navigationBarColor">#040714</item>
+        <item name="android:windowBackground">#040714</item>
+    </style>
+</resources>

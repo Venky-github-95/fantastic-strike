@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FANTASTIC STRIKE — Test Marker Cards (High Contrast)</title>
+  <style>
+    body {
+      margin: 0; padding: 16px;
+      background: #0d0d0f; color: #f4f8ff;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      text-align: center;
+    }
+    h1 { color: #00e5ff; letter-spacing: 0.06em; margin: 4px 0; font-size: 20px; }
+    p { color: #b5c0d4; margin: 0 0 12px; font-size: 13px; }
+    .tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    button {
+      padding: 10px 15px; border-radius: 8px; border: 2px solid #2d3548;
+      background: #171c29; color: #fff; font-weight: 800; cursor: pointer; font-size: 13px;
+    }
+    button.active { border-color: #00e5ff; background: #1e2d4d; }
+    .stage {
+      display: inline-block; padding: 18px 28px;
+      background: #11131a; border-radius: 16px; border: 3px solid #ff3b9a;
+    }
+    .qr-wrap {
+      background: #ffffff; padding: 18px; border-radius: 10px; display: inline-block;
+    }
+    .qr-wrap img {
+      width: 390px; max-width: 78vw; height: auto; display: block;
+      image-rendering: pixelated;
+    }
+    .label { font-size: 18px; font-weight: 900; margin-bottom: 10px; }
+    .expected { font-size: 14px; margin-top: 10px; font-weight: 700; color: #28ffa8; }
+    .tip { font-size: 12px; color: #ffd46a; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>FANTASTIC STRIKE — HIGH-CONTRAST TEST MARKERS</h1>
+  <p>Tip: Lower monitor brightness slightly (50–70%) so your phone camera gets crisp black &amp; white squares!</p>
+
+  <div class="tabs">
+    <button class="active" onclick="show('enemy', '#ff3b9a', '1. ENEMY (Team Magenta)', 'Expected: Red box • LOCKED: TESTENEMY • FIRE UNLOCKED!', this)">1. ENEMY</button>
+    <button onclick="show('teammate', '#00e5ff', '2. TEAMMATE (Team Cyan)', 'Expected: Cyan box • TEAMMATE: TESTMATE • FIRE BLOCKED!', this)">2. TEAMMATE</button>
+    <button onclick="show('wrong_room', '#ffc845', '3. WRONG ROOM', 'Expected: Gray box • WRONG ROOM MARKER • FIRE BLOCKED!', this)">3. WRONG ROOM</button>
+    <button onclick="show('unregistered', '#ff3b6b', '4. UNREGISTERED', 'Expected: Gray box • UNREGISTERED MARKER • FIRE BLOCKED!', this)">4. UNREGISTERED</button>
+    <button onclick="show('random', '#8ea6cc', '5. RANDOM QR', 'Expected: Gray box • UNKNOWN / NON-PLAYER • FIRE BLOCKED!', this)">5. RANDOM QR</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="label" id="lbl" style="color:#ff3b9a">1. ENEMY (Team Magenta)</div>
+    <div class="qr-wrap">
+      <img id="qr" src="markers/enemy.png" alt="QR Marker" />
+    </div>
+    <div class="expected" id="exp">Expected: Red box • LOCKED: TESTENEMY • FIRE UNLOCKED!</div>
+    <div class="tip">Hold phone ~35–80 cm straight in front of the QR code in Camera PoC</div>
+  </div>
+
+  <script>
+    function show(file, color, label, expected, btn) {
+      document.getElementById('qr').src = 'markers/' + file + '.png?v=' + Date.now();
+      document.getElementById('lbl').textContent = label;
+      document.getElementById('lbl').style.color = color;
+      document.getElementById('stage').style.borderColor = color;
+      document.getElementById('exp').textContent = expected;
+      document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+  </script>
+</body>
+</html>
