@@ -208,30 +208,48 @@ export class MatchEngine {
       return res;
     }
 
-    // Validate marker integrity
-    if (!request.marker || !request.marker.valid) {
-      return reject('invalid_marker', { ok: false });
-    }
-
     // Occlusion check reported by camera depth safeguard
     if (request.occlusionBlocked) {
       return reject('occlusion_blocked', { ok: false });
     }
 
-    // Must match THIS exact room code
-    if (request.marker.roomCode !== room.code) {
-      return reject('wrong_room_marker', { ok: false });
-    }
+    let target = null;
+    if (request.targetMode === 'direct') {
+      // No-QR direct person-detection mode: match closest eligible opponent in room
+      if (request.directTargetPlayerId === 'auto_opponent') {
+        target = room.players.find(
+          (p) => p.id !== shooter.id &&
+            p.connected &&
+            p.alive &&
+            (room.mode !== GAME_MODES.TEAMS || p.teamId !== shooter.teamId)
+        ) || null;
+      } else {
+        target = room.players.find((p) => p.id === request.directTargetPlayerId) || null;
+      }
+      if (!target) {
+        return reject('unregistered_target', { ok: false });
+      }
+    } else {
+      // Strict Marker Mode: validate marker integrity & room ownership
+      if (!request.marker || !request.marker.valid) {
+        return reject('invalid_marker', { ok: false });
+      }
 
-    // Target must be a registered player in this room
-    const target = room.players.find((p) => p.markerId === request.marker.markerId);
-    if (!target) {
-      return reject('unregistered_target', { ok: false });
-    }
+      // Must match THIS exact room code
+      if (request.marker.roomCode !== room.code) {
+        return reject('wrong_room_marker', { ok: false });
+      }
 
-    // Team on marker must match authoritative server assignment
-    if (target.teamId !== request.marker.teamId) {
-      return reject('marker_team_mismatch', { ok: false });
+      // Target must be a registered player in this room
+      target = room.players.find((p) => p.markerId === request.marker.markerId);
+      if (!target) {
+        return reject('unregistered_target', { ok: false });
+      }
+
+      // Team on marker must match authoritative server assignment
+      if (target.teamId !== request.marker.teamId) {
+        return reject('marker_team_mismatch', { ok: false });
+      }
     }
 
     // Self-shot rejection
@@ -248,10 +266,12 @@ export class MatchEngine {
     if (!target.alive) return reject('target_already_eliminated');
     if (target.spawnProtectedUntil > now) return reject('target_shielded');
 
-    // VALID ENEMY HIT!
+    // VALID ENEMY HIT! (Head zone deals bonus critical damage!)
+    const isCrit = request.hitZone === 'head';
+    const damage = isCrit ? MATCH_CONFIG.HIT_DAMAGE + 15 : MATCH_CONFIG.HIT_DAMAGE;
     shooter.hits += 1;
-    shooter.score += MATCH_CONFIG.POINTS_PER_HIT;
-    target.health = Math.max(0, target.health - MATCH_CONFIG.HIT_DAMAGE);
+    shooter.score += isCrit ? MATCH_CONFIG.POINTS_PER_HIT + 10 : MATCH_CONFIG.POINTS_PER_HIT;
+    target.health = Math.max(0, target.health - damage);
 
     const eliminated = target.health <= 0;
 
@@ -259,8 +279,9 @@ export class MatchEngine {
       ok: true,
       shotId: request.shotId,
       hit: true,
+      crit: isCrit,
       eliminated,
-      damage: MATCH_CONFIG.HIT_DAMAGE,
+      damage,
       targetId: target.id,
       targetName: target.name,
       targetTeamId: target.teamId,
@@ -277,7 +298,8 @@ export class MatchEngine {
       targetId: target.id,
       targetName: target.name,
       targetTeamId: target.teamId,
-      damage: MATCH_CONFIG.HIT_DAMAGE,
+      damage,
+      crit: isCrit,
       targetHealth: target.health
     });
 

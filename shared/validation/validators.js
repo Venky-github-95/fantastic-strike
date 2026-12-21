@@ -115,8 +115,15 @@ export function validateShootRequest(payload) {
     : Date.now();
 
   const rawMarker = typeof payload.markerPayload === 'string' ? payload.markerPayload : '';
-  const hasTarget = rawMarker.length > 0;
-  const parsedMarker = hasTarget ? parseAndVerifyMarkerPayload(rawMarker) : null;
+  const hasMarker = rawMarker.length > 0;
+  const parsedMarker = hasMarker ? parseAndVerifyMarkerPayload(rawMarker) : null;
+
+  // Optional direct person-lock mode (no QR card required — best for FFA/small private rooms)
+  const targetMode = payload.targetMode === 'direct' ? 'direct' : 'marker';
+  const hitZone = payload.hitZone === 'head' ? 'head' : 'body';
+  const directTargetPlayerId = typeof payload.targetPlayerId === 'string' && payload.targetPlayerId.length > 0
+    ? payload.targetPlayerId.slice(0, 64)
+    : null;
 
   const occlusionBlocked = Boolean(payload.occlusionBlocked);
 
@@ -124,7 +131,10 @@ export function validateShootRequest(payload) {
     valid: true,
     shotId,
     clientTimestamp,
-    hasTarget,
+    targetMode,
+    hitZone,
+    directTargetPlayerId,
+    hasTarget: hasMarker || (targetMode === 'direct' && Boolean(directTargetPlayerId)),
     marker: parsedMarker,
     occlusionBlocked
   };

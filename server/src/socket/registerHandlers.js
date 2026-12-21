@@ -235,6 +235,35 @@ export function registerSocketHandlers(io, socket, roomManager, matchEngine, rat
     if (typeof ack === 'function') ack(res);
   });
 
+  // Tactical power-up (coolant = instant reload, flash = EMP flash to opponents)
+  socket.on(SOCKET_EVENTS.PLAYER_POWERUP, (payload, ack) => {
+    if (!rateLimiter.allow(socket.id, 'game:powerup', 4, 8000)) {
+      return sendError('Power-up cooling down.', ack);
+    }
+    const info = roomManager.getRoomBySocket(socket.id);
+    if (!info) return sendError('Not in a room.', ack);
+    const { room, player } = info;
+    if (room.state !== ROOM_STATES.PLAYING || !player.alive) {
+      return sendError('Cannot use power-up now.', ack);
+    }
+    const type = payload?.type === 'flash' ? 'flash' : 'coolant';
+    if (type === 'coolant') {
+      player.reloading = false;
+      player.reloadEndsAt = 0;
+      player.ammo = player.maxAmmo;
+      matchEngine.emitMatchState(room);
+      if (typeof ack === 'function') ack({ ok: true, type, ammo: player.ammo });
+    } else {
+      io.to(room.code).emit(SOCKET_EVENTS.POWERUP_EFFECT, {
+        type: 'flash',
+        sourceId: player.id,
+        sourceName: player.name,
+        sourceTeamId: player.teamId
+      });
+      if (typeof ack === 'function') ack({ ok: true, type });
+    }
+  });
+
   // Disconnect
   socket.on(SOCKET_EVENTS.DISCONNECT, () => {
     rateLimiter.clearSocket(socket.id);

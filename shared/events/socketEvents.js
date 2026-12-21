@@ -29,6 +29,7 @@ export const SOCKET_EVENTS = Object.freeze({
   // Gameplay (Client -> Server)
   PLAYER_SHOOT: 'game:shoot',
   PLAYER_RELOAD: 'game:reload',
+  PLAYER_POWERUP: 'game:powerup',
 
   // Gameplay (Server -> Client)
   MATCH_COUNTDOWN: 'match:countdown',
@@ -38,6 +39,7 @@ export const SOCKET_EVENTS = Object.freeze({
   PLAYER_HIT: 'game:playerHit',
   PLAYER_ELIMINATED: 'game:playerEliminated',
   PLAYER_RESPAWNED: 'game:playerRespawned',
+  POWERUP_EFFECT: 'game:powerupEffect',
   RELOAD_STARTED: 'game:reloadStarted',
   RELOAD_COMPLETE: 'game:reloadComplete',
   MATCH_ENDED: 'match:ended'
