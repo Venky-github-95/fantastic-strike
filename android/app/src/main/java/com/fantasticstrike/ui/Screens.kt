@@ -1017,7 +1017,7 @@ fun CameraCombatScreen(
             drawLine(lockColor, Offset(cx, cy + gap), Offset(cx, cy + r), strokeWidth = 4f)
             drawCircle(if (lockState.canFire) FsColors.Flare else Color.White, radius = 4f, center = Offset(cx, cy))
 
-            // Sculpted 2D fictional blaster hardware
+            // Sculpted 2D fictional blaster hardware (centered clear of right-hand FIRE button!)
             drawWeaponBlaster(weapon, recoilPx, heatRatio, lockState.canFire)
         }
 
@@ -1187,18 +1187,31 @@ fun CameraCombatScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
-                Button(
-                    onClick = onToggleAim,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(68.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = if (aiming) FsColors.Cyan else FsColors.CarbonHeavy)
-                ) {
-                    Text("AIM", fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1, color = if (aiming) FsColors.Void else Color.White)
+                // Left thumb: AIM + RELOAD stacked compactly so center blaster stays 100% VISIBLE!
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.Start) {
+                    Button(
+                        onClick = onReload,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(58.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = FsColors.CarbonHeavy)
+                    ) {
+                        Text("RLD", fontWeight = FontWeight.Black, fontSize = 11.sp, maxLines = 1, color = FsColors.Cyan)
+                    }
+                    Button(
+                        onClick = onToggleAim,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(66.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (aiming) FsColors.Cyan else FsColors.CarbonHeavy)
+                    ) {
+                        Text("AIM", fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1, color = if (aiming) FsColors.Void else Color.White)
+                    }
                 }
 
+                // Right thumb: Big dedicated FIRE trigger (center blaster unobstructed!)
                 Button(
                     onClick = onFire,
                     enabled = canFireNow,
@@ -1219,16 +1232,6 @@ fun CameraCombatScreen(
                         maxLines = 1,
                         color = Color.White
                     )
-                }
-
-                Button(
-                    onClick = onReload,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(68.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = FsColors.CarbonHeavy)
-                ) {
-                    Text("RLD", fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1, color = FsColors.Cyan)
                 }
             }
         }

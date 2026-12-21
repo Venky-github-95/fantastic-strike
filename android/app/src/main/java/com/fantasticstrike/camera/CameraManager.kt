@@ -43,9 +43,10 @@ class CameraManager(
 ) {
     private var cameraProvider: ProcessCameraProvider? = null
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val running = AtomicBoolean(false)
+    private var running = AtomicBoolean(false)
     private val analyzing = AtomicBoolean(false)
     private var previewRef: PreviewView? = null
+    private var boundPreviewView: PreviewView? = null
 
     @Volatile
     var cvEnabled: Boolean = true
@@ -58,7 +59,10 @@ class CameraManager(
 
     fun start(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
         previewRef = previewView
-        if (running.getAndSet(true)) return
+        // FIX: Rebind whenever Compose swaps in a NEW PreviewView (e.g. MAIN_MENU -> SOLO DRONES -> MULTI)
+        if (running.get() && boundPreviewView === previewView) return
+        running.set(true)
+        boundPreviewView = previewView
 
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -166,6 +170,7 @@ class CameraManager(
     fun stop() {
         running.set(false)
         analyzing.set(false)
+        boundPreviewView = null
         try {
             cameraProvider?.unbindAll()
         } catch (_: Exception) {

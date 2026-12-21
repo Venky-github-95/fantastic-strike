@@ -35,11 +35,12 @@ class SoloDroneEngine {
     private var nextDroneId = 1
     private var lastHitMs = 0L
     private var referenceYawDeg: Float? = null
+    private var referencePitchDeg: Float? = null
     private var elapsed = 0f
 
     // Assumed horizontal/vertical camera FOV in portrait mode
-    private val fovXDeg = 52f
-    private val fovYDeg = 76f
+    private val fovXDeg = 54f
+    private val fovYDeg = 72f
 
     fun start() {
         wave = 1
@@ -53,32 +54,49 @@ class SoloDroneEngine {
         elapsed = 0f
         nextDroneId = 1
         referenceYawDeg = null
+        referencePitchDeg = null
         spawnWave(1)
+    }
+
+    fun recenter(sensorYawDeg: Float, sensorPitchDeg: Float) {
+        referenceYawDeg = sensorYawDeg
+        referencePitchDeg = sensorPitchDeg
     }
 
     private fun spawnWave(waveNum: Int) {
         val list = mutableListOf<SoloDrone>()
         val isBossWave = waveNum % 3 == 0
-        val scoutCount = (2 + waveNum).coerceAtMost(6)
+        val scoutCount = (2 + waveNum).coerceAtMost(5)
 
         for (i in 0 until scoutCount) {
-            // Spread drones cleanly within reachable indoor turning arc (-95°..+95°)
-            val angle = -85f + (170f * i / (scoutCount - 1).coerceAtLeast(1)) + Random.nextFloat() * 14f - 7f
-            val pitch = Random.nextFloat() * 28f - 10f
-            val hp = 45 + waveNum * 12
+            // Drone #0 ALWAYS spawns right in front of the player's crosshair for instant action!
+            val angle = when (i) {
+                0 -> 0f
+                1 -> 28f
+                2 -> -28f
+                3 -> 52f
+                else -> -52f
+            }
+            val pitch = when (i) {
+                0 -> 2f
+                1 -> 8f
+                2 -> -6f
+                else -> Random.nextFloat() * 18f - 8f
+            }
+            val hp = 40 + waveNum * 12
             list.add(
                 SoloDrone(
                     id = nextDroneId++,
                     yawDeg = angle,
                     pitchDeg = pitch,
-                    distanceMeters = 2.6f + Random.nextFloat() * 2.4f,
+                    distanceMeters = 2.6f + Random.nextFloat() * 1.4f,
                     maxHp = hp,
                     hp = hp,
                     isBoss = false,
-                    speedYaw = (if (Random.nextBoolean()) 1f else -1f) * (10f + waveNum * 2.2f),
-                    attackCharge = Random.nextFloat() * 0.25f,
+                    speedYaw = (if (i % 2 == 0) 1f else -1f) * (7f + waveNum * 1.6f),
+                    attackCharge = 0f,
                     stunRemaining = 0f,
-                    bobPhase = Random.nextFloat() * 6.28f
+                    bobPhase = i * 1.4f
                 )
             )
         }
@@ -90,11 +108,11 @@ class SoloDroneEngine {
                     id = nextDroneId++,
                     yawDeg = 0f,
                     pitchDeg = 4f,
-                    distanceMeters = 3.2f,
+                    distanceMeters = 3.0f,
                     maxHp = bossHp,
                     hp = bossHp,
                     isBoss = true,
-                    speedYaw = 14f,
+                    speedYaw = 11f,
                     attackCharge = 0f,
                     stunRemaining = 0f,
                     bobPhase = 0f
@@ -107,6 +125,12 @@ class SoloDroneEngine {
     fun relativeYaw(sensorYawDeg: Float): Float {
         if (referenceYawDeg == null) referenceYawDeg = sensorYawDeg
         return wrapAngle(sensorYawDeg - (referenceYawDeg ?: 0f))
+    }
+
+    fun relativePitch(sensorPitchDeg: Float): Float {
+        // FIX: Calibrate upright phone holding angle (~-85° from SensorManager) as 0° eye-level!
+        if (referencePitchDeg == null) referencePitchDeg = sensorPitchDeg
+        return (sensorPitchDeg - (referencePitchDeg ?: sensorPitchDeg)).coerceIn(-65f, 65f)
     }
 
     fun update(dt: Float, sensorYawDeg: Float, sensorPitchDeg: Float): Pair<Int, Boolean> {
@@ -124,11 +148,11 @@ class SoloDroneEngine {
 
             var ny = d.yawDeg + d.speedYaw * dt
             var spd = d.speedYaw
-            if (ny > 105f) {
-                ny = 105f
+            if (ny > 68f) {
+                ny = 68f
                 spd = -abs(spd)
-            } else if (ny < -105f) {
-                ny = -105f
+            } else if (ny < -68f) {
+                ny = -68f
                 spd = abs(spd)
             }
 
@@ -167,15 +191,17 @@ class SoloDroneEngine {
      */
     fun projectDrone(drone: SoloDrone, sensorYawDeg: Float, sensorPitchDeg: Float): Triple<Float, Float, Float>? {
         val camYaw = relativeYaw(sensorYawDeg)
+        val camPitch = relativePitch(sensorPitchDeg)
         val relYaw = wrapAngle(drone.yawDeg - camYaw)
-        val bobPitch = sin((elapsed * 2.2f + drone.bobPhase).toDouble()).toFloat() * 3.5f
-        val relPitch = (drone.pitchDeg + bobPitch) - sensorPitchDeg
+        val bobPitch = sin((elapsed * 2.2f + drone.bobPhase).toDouble()).toFloat() * 3.0f
+        // Upward tilt makes camPitch slightly negative in Android orientation; clamp smoothly inside screen
+        val relPitch = (drone.pitchDeg + bobPitch) - (-camPitch)
 
-        if (abs(relYaw) > 95f) return null
+        if (abs(relYaw) > 85f) return null
 
         val sx = 0.5f + (relYaw / fovXDeg)
-        val sy = 0.5f - (relPitch / fovYDeg)
-        val sizeNorm = (if (drone.isBoss) 0.34f else 0.21f) * (3.0f / drone.distanceMeters).coerceIn(0.65f, 1.4f)
+        val sy = (0.42f - (relPitch / fovYDeg)).coerceIn(0.18f, 0.68f)
+        val sizeNorm = (if (drone.isBoss) 0.36f else 0.24f) * (3.0f / drone.distanceMeters).coerceIn(0.75f, 1.35f)
         return Triple(sx, sy, sizeNorm)
     }
 
